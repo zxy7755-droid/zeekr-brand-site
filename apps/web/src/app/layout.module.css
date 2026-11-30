@@ -1,0 +1,117 @@
+/* 根布局响应式样式（南京活动页返工 B1）。
+   修复目标：320 / 375 / 640 / 1280px 均不产生横向滚动（requirement §8 / PRD AC-12）。
+   做法：header 与 nav 一律 flex-wrap: wrap，所有 flex 子项 min-width:0 + max-width:100%，
+   box-sizing: border-box，padding/gap 用 clamp() 随视口收缩，长文案可换行。
+   不使用 body { overflow-x: hidden } 掩盖溢出，也不隐藏任何导航入口。 */
+
+.header {
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px clamp(10px, 2vw, 14px);
+  width: 100%;
+  max-width: 100%;
+  padding: 12px clamp(16px, 4vw, 32px);
+  border-bottom: 1px solid #e2e8f0;
+  position: sticky;
+  top: 0;
+  background: rgba(255, 255, 255, 0.95);
+  z-index: 10;
+}
+
+.brand {
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  font-size: clamp(1rem, 4vw, 18px);
+  letter-spacing: 1px;
+}
+
+.brandLogo {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+
+.brandText {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.brandSub {
+  font-size: 12px;
+  color: #64748b;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.nav {
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px clamp(10px, 2vw, 22px);
+  min-width: 0;
+  max-width: 100%;
+  margin-left: auto;
+  font-size: 14px;
+}
+
+.navLink {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 4px 10px;
+  color: #0f172a;
+  text-decoration: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-radius: 4px;
+}
+
+.navLink:focus-visible {
+  outline: 3px solid #0b62c4;
+  outline-offset: 2px;
+}
+
+.footer {
+  box-sizing: border-box;
+  max-width: 100%;
+  margin-top: 72px;
+  padding: 28px clamp(16px, 4vw, 32px);
+  border-top: 1px solid #e2e8f0;
+  font-size: 12px;
+  color: #64748b;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1024px) {
+  /* 单行放不下品牌 + 7 个导航项时，改为换行布局：
+     页头不再 sticky，避免多行页头常驻遮挡正文；品牌与导航各占整行并内部换行。
+     阈值取 1024px：>1024px 时 2×clamp padding(≤32px) + 品牌(~230px) + 导航(~590px) + gap
+     仍小于可用宽度，可保持单行；≤1024px 一律走换行，杜绝固定 gap/padding 撑出横向滚动。 */
+  .header {
+    position: static;
+    padding: 10px clamp(16px, 4vw, 32px);
+    gap: 8px 12px;
+  }
+
+  .brand {
+    flex: 1 1 100%;
+  }
+
+  .nav {
+    flex: 1 1 100%;
+    margin-left: 0;
+    gap: 4px 12px;
+    font-size: 13px;
+  }
+}
