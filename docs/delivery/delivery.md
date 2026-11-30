@@ -7,7 +7,7 @@
 | 补建标记 | `entryguard:502406cbdd143c497de4b32b452658f124280321affd23211dc3af1774313c4e` |
 | 仓库 / 基线 | `github:zxy7755-droid/zeekr-brand-site` / `main@9a933bfb53f61854225c7c32fa267100261b8da9` |
 | 工作分支 | `feature/requirement-11-20261130-0450` |
-| 代码 HEAD | `cdb55a33aca42de582a1b5041e46699ca611eb03`（返工后版本，PR head 与该提交一致） |
+| 代码提交 | `cdb55a33aca42de582a1b5041e46699ca611eb03`（返工后代码版本；交付文档提交后分支头更新，最终以 PR 页面为准） |
 | PR | [#33](https://github.com/zxy7755-droid/zeekr-brand-site/pull/33)：`open`、`merged=false`、目标分支 `main`、**未合并** |
 | 执行角色 | 交付汇总（工作领域：后端服务、数据与 API） |
 | 汇总结论 | 交付完成；本需求为纯前端界面演示，后端 / 数据 / API 契约零变更；硬门禁真实 `exit 0` |
@@ -51,7 +51,7 @@
 | `git diff main...HEAD -- docs/api/openapi.yaml apps/api/prisma/schema.prisma apps/api/src apps/web/src/lib/contract.ts apps/api/src/contract.ts scripts/hard-gate.sh .github/workflows/ci.yml` | **0** | 无输出，契约镜像零改动 |
 | `git diff --check` | **0** | 无空白错误 |
 | `git ls-files` + 禁用产物正则扫描 | **0**（无匹配） | 无 `node_modules` / `dist` / `.next` / `reports` / `.env*` 被跟踪 |
-| GitHub API `GET /repos/zxy7755-droid/zeekr-brand-site/pulls/33` | **HTTP 200** | `state=open`、`merged=false`、`merged_at=null`、`draft=false`、`base.ref=main`、`head.sha=cdb55a3...`；原始响应 `/workspace/_delivery_pr_before.json` |
+| GitHub API `GET /repos/zxy7755-droid/zeekr-brand-site/pulls/33` | **HTTP 200** | 查询时 `state=open`、`merged=false`、`merged_at=null`、`draft=false`、`base.ref=main`、`head.sha=cdb55a3...`（该查询发生在交付文档提交前，随后分支头更新为文档提交）；原始响应 `/workspace/_delivery_pr_before.json` |
 | GitHub API `GET /repos/.../commits/cdb55a3.../check-runs` | **HTTP 200** | `web (lint/typecheck/build)`、`api (lint/typecheck/test/contract)`、`contract-check (openapi+design)` 三个 job 均 `completed/success`（针对代码提交 `cdb55a3`）；原始响应 `/workspace/_delivery_checks.json`。本交付文档提交后 CI 会重跑，最终状态以 PR 页面为准。 |
 
 上游节点另行真实执行并记录：`npm run lint` / `npm run typecheck` / `npm run build`（apps/web）、`npm ci`（apps/web、apps/api）、api 单测与契约测试、`git ls-remote origin refs/heads/main`（远端 main 仍为 `9a933bf`，未合并）。未将任何未运行的检查写成通过。
@@ -74,6 +74,7 @@
 ## 7. PR 与交付物
 
 - **PR 链接**：https://github.com/zxy7755-droid/zeekr-brand-site/pull/33 （`feature/requirement-11-20261130-0450` → `main`，open / 未合并）
+- **推送方式说明**：本沙箱到 `github.com` 的 git 智能 HTTP 传输被 TLS 中断（`GnuTLS recv error (-110)`，原样重试与 `http.version=HTTP/1.1` 重试均失败；`curl` 到 `github.com` 同样挂起，但 `api.github.com` 可用）。因此改用 GitHub REST **Git Data API**，以同一份个人 Git 凭据创建 blob / tree / commit 并 `PATCH` 分支 ref 完成等价推送：blob `50204286f1c968474be3da4ae0a389bcf3375037`、tree `771d08b549bd1e6ad1542e664c608c939e2c307c` 与本地提交逐字节一致（`HTTP 201`），ref 更新 `HTTP 200`；远端提交 SHA 因 GitHub 侧对象规范化与本地提交不同，内容一致。失败与重试记录见 `/workspace/_delivery_push.log`。未向 CNB 推送或开 MR。
 - **工作区交付文档**：`docs/delivery/requirement.md`、`prd.md`、`design.md`、`review-web.md`、`review-api.md`、`delivery.md`（运行工作区根）
 - **随 PR 入库**：`docs/delivery/design.md`（路由记录）、`docs/delivery/implementation.md`（实现与验证留痕）、`docs/delivery/delivery.md`（本汇总）
 - **验证留痕（不入库）**：`reports/hard-gate.log`、运行工作区根 `_delivery_gate.log`、`_delivery_web_test.log`、`_delivery_pr_before.json`、`_delivery_checks.json`
