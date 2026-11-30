@@ -69,6 +69,7 @@ export default function NanjingEventPage() {
       clearTimeout(spinTimer.current);
       spinTimer.current = null;
     }
+    // idle 态不带旋转过渡，角度瞬时归位，避免 2.6s 反向动画与 idle 态并存（M3）
     setStatus('idle');
     setSelectedIndex(null);
     setRotation(0);
@@ -99,7 +100,7 @@ export default function NanjingEventPage() {
             aria-label="大转盘示意盘面，包含 8 个示意扇区"
           >
             <div
-              className={styles.wheel}
+              className={`${styles.wheel}${status === 'spinning' ? ` ${styles.wheelSpinning}` : ''}`}
               style={{ transform: `rotate(${rotation}deg)` }}
             >
               <div className={styles.wheelLabels} aria-hidden="true">
@@ -124,6 +125,13 @@ export default function NanjingEventPage() {
             </div>
             <span className={styles.pointer} aria-hidden="true" />
           </div>
+
+          {/* M1：盘面 role="img" 的后代对读屏不可达，另提供视觉隐藏但读屏可读的示意奖项列表 */}
+          <ul className={styles.srOnly} aria-label="示意奖项列表（共 8 项，均为示意文案）">
+            {PRIZES.map((prize, index) => (
+              <li key={`prize-list-${index}`}>{`第 ${index + 1} 个扇区：${prize}`}</li>
+            ))}
+          </ul>
 
           <div className={styles.controls}>
             <button

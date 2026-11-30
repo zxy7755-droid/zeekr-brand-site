@@ -290,3 +290,165 @@
 - PR 描述只写已实际验证的结论；未运行项明确标注，不伪造评审 / 门禁 / 签收证据。
 - 交付主干仅 GitHub `zxy7755-droid/zeekr-brand-site`；CNB 仅运行与部署镜像，未推送、未开 MR。
 - 本需求在已签收契约范围内，不触发重新签收；签收由唯一人工签收人完成。
+
+---
+
+# 实现记录 · 独立评审 REJECT 返工（B1 / M1 / M3，M2 口径闭环）
+
+| 项 | 值 |
+| --- | --- |
+| 需求身份 | 平台工作项 `issue-1796014214912342002`（来源：本地，外部 ID：无） |
+| 执行角色 | 前端开发实现（返工节点；工作领域：前端页面、交互、可访问性与响应式） |
+| 触发 | 前端独立评审 `review-web.md` 结论 **REJECT**，阻断项 B1；策略「仅修复失败项」 |
+| 工作分支 | `feature/requirement-11-20261130-0450`（基线 `main`，PR 目标 `main`） |
+| 契约基线 | `docs/delivery/design.md` + `docs/api/openapi.yaml` v1.0.0（本次零改动） |
+| 返工结论 | B1 / M1 / M3 已修复；M2 按需求 §0.4 / FR-7 / design §3.6 的既定口径书面闭环并标注待签收确认；`bash scripts/hard-gate.sh` 真实 `exit 0` |
+
+## C1. 阻断项 B1：根布局导航在 320 / 375px 横向溢出
+
+**问题（评审原结论）**：`apps/web/src/app/layout.tsx` 的页头为内联样式
+`display:flex` + `padding:'12px 32px'` + `gap:14`，`nav` 为不换行 `display:flex` + `gap:22`，
+本次又新增第 7 个导航项「南京活动」。320px 视口下固定 padding(64px) + logo(40px) +
+6 个 nav gap(132px) + 7 个中文链接文本宽度必然超过 320px，且页面 CSS 无法消除继承页头的溢出，
+违反需求 §8 与 PRD AC-12「320/375/640/1280px 无横向滚动」。
+
+**修复方式（真实代码改动，不是改测试文案）**：内联样式无法表达媒体查询 / `:focus-visible` /
+`flex-wrap`，因此把根布局的 header / brand / nav / navLink / footer 抽到同目录 CSS Module
+`apps/web/src/app/layout.module.css`（沿用仓库既有 `*.module.css` 约定，已有
+`src/css-modules.d.ts` 类型声明）：
+
+- `.header`：`box-sizing:border-box`、`display:flex`、`flex-wrap:wrap`、`width/max-width:100%`、
+  `padding:12px clamp(16px,4vw,32px)`、`gap:10px clamp(10px,2vw,22px)`；
+- `.brand`：`flex-wrap:wrap`、`min-width:0`、`max-width:100%`，品牌文字 `font-size:clamp(1rem,4vw,18px)`
+  + `overflow-wrap:anywhere`；
+- `.nav`：`flex-wrap:wrap`、`min-width:0`、`max-width:100%`、`gap:6px clamp(10px,2vw,22px)`；
+- `.navLink`：`min-width:0`、`max-width:100%`、`white-space:normal`、`overflow-wrap:anywhere`、
+  `min-height:44px`（AC-12 触控目标）、`:focus-visible` 3px 焦点环 + `outline-offset:2px`（AC-9）；
+- `.footer`：`box-sizing:border-box`、`max-width:100%`、`padding:28px clamp(16px,4vw,32px)`、
+  `overflow-wrap:anywhere`；`DISCLAIMER` 版权仍在根布局常驻，未移除、未在页面内重复；
+- `@media (max-width:1024px)`：单行放不下品牌 + 7 项导航时改为换行布局，页头 `position:static`
+  避免多行页头 sticky 常驻遮挡正文，`.brand` / `.nav` 各占整行并内部换行。
+
+**未采用的做法**：未用 `body { overflow-x:hidden }` 掩盖溢出（会隐藏可达内容），未隐藏任何导航入口，
+未把 nav 变成需横向滚动才能看到全部分项的区域。7 个入口在 DOM 中全部保留且键盘可达。
+
+**验收口径对应**：`>南京活动</a>`、`${BASE_PATH}/events/nanjing`、`DISCLAIMER` 均保留，
+无 `/penguin/`、`/demo/` 硬编码；契约文件（`design.md` / OpenAPI / Prisma / 前后端 `contract.ts` /
+`hard-gate.sh` / `ci.yml`）零改动。
+
+## C2. 重要项 M1：读屏用户无法获知 8 个示意扇区标签
+
+**问题**：盘面 `wheelStage` 为 `role="img"`，其后代被呈现为图像内容，且 `wheelLabels` 带
+`aria-hidden="true"`，8 个扇区标签未进入无障碍树，读屏用户只能听到泛化的「包含 8 个示意扇区」。
+
+**修复**：在盘面外（不受 `role="img"` 影响）新增
+`<ul className={styles.srOnly} aria-label="示意奖项列表（共 8 项，均为示意文案）">`，
+由 `PRIZES.map` 逐项渲染 `<li>第 N 个扇区：{prize}</li>`。`.srOnly` 用 `position:absolute`
++ 1px + `clip:rect(0,0,0,0)` 做视觉隐藏，**不使用** `display:none` / `visibility:hidden` /
+`aria-hidden`，保证进入无障碍树；视觉盘面仍保留 `aria-hidden`，不重复播报。
+
+## C3. 中等项 M3：复位时 2.6s 反向动画与 idle 态并存
+
+**问题**：`resetSpin()` 立即 `setStatus('idle')` 且 `setRotation(0)`，但 `.wheel` 常驻
+`transition: transform 2600ms`，视觉盘面仍在反向转回 0°，用户可立即再次点击「开始抽奖」，
+状态与视觉不同步。
+
+**修复**：`.wheel` 基础态改为 `transition:none`；新增 `.wheelSpinning`
+（`transition: transform 2600ms ...`），仅在 `status === 'spinning'` 时挂载到盘面 className。
+因此 idle / result 态改 rotation 均为瞬时归位，不再出现 2.6s 反向动画；
+`prefers-reduced-motion: reduce` 规则同步覆盖 `.wheel` 与 `.wheelSpinning`。
+完成信号仍以 `setTimeout` 为准、卸载清理定时器不变，功能与结果播报不受影响。
+
+## C4. M2 口径闭环（页脚「常驻」）
+
+评审指出 PRD AC-7「任意滚动位置都能看到」与工程需求 §0.4「沿用根布局 `DISCLAIMER`、
+任何视口下可见」/ FR-7「继承根布局 `DISCLAIMER`，测试可从 `layout.tsx` 断言存在」/
+design §3.6「页面内不重复、不移除」的表述存在口径分歧，并要求由产品 / 签收人确认。
+
+**本节点处理（不擅自扩大范围）**：按已签收的 `requirement.md` / `design.md` 口径执行——
+`DISCLAIMER` 由根布局常驻、全站每页渲染、未移除、未在活动页内重复；本次已让 footer
+`box-sizing:border-box` + `max-width:100%` + `clamp()` padding + `overflow-wrap:anywhere`，
+保证 320/375/640/1280px 任意视口宽度下版权文字不被裁切、不参与横向溢出。
+改为 sticky/fixed 底部条会影响全站所有页面并可能遮挡正文与按钮，属于全站既有模式的变更，
+超出本 PR 最小范围，**未在本节点实施**；该口径差异留待唯一签收人 / QA 在 staging 按 AC-7 原文
+确认，若确需改动应另开需求。此项如实标注为「待签收确认」，不写成已通过。
+
+## C5. 回归证据（新增，覆盖本次缺陷）
+
+新增 `apps/web/test/root-layout-responsive.test.mjs`（9 组 `node:test` 断言）：
+
+- B1：断言旧的固定 `padding:'12px 32px'` / `gap:22` / `gap:14` 内联样式已移除、已引入 CSS Module；
+  断言无 `overflow-x:hidden` 掩盖；断言 `flex-wrap:wrap`（≥3 处）、`min-width:0`、
+  `max-width:100%`、`box-sizing:border-box`、`overflow-wrap:anywhere`、`white-space:normal`、
+  `clamp(16px,4vw,32px)`、`@media (max-width:1024px)`、`flex:1 1 100%` 均存在；
+  断言 7 个导航项均带 `navLink` 类且 `:focus-visible` 3px 焦点环 + `min-height:44px`。
+- **确定性布局预算**（非浏览器实测）：对 320/375/640/1280px 逐一求值
+  `clamp(16px,4vw,32px)` 得到可用宽度，验证最宽单项（「技术与安全」13/14px + 20px padding）
+  与品牌 logo 单元均可单独放入；在 `flex-wrap:wrap` + `min-width:0` + `max-width:100%` 下，
+  「单项均可容纳」即证明浏览器可逐行换行、不存在撑破视口的单行。同时给出**反证**：
+  按旧实现参数估算的「7 项强制单行」宽度 > 320px，复现缺陷前提。
+- §8：从真实 CSS 解析 `.main` / `.wheelStage` 的 `clamp(16px,5vw,40px)`、
+  `min(88vw,420px)`、`max-width:100%`、`aspect-ratio:1`，对四个视口验证盘面宽度不超过内容盒。
+- M1：断言 8 项 `PRIZES`、视觉隐藏 `<ul>` 由 `PRIZES.map` 生成、列表块无 `aria-hidden` /
+  `display:none` / `visibility`、CSS `.srOnly` 用 `position:absolute` + `clip:rect` 而非 `display:none`。
+- M3：断言 `.wheel` 基础态 `transition:none`、`.wheelSpinning` 承载 2600ms 过渡、仅 spinning 态挂载、
+  reduced-motion 规则覆盖两者。
+
+补充核对：`next build` 产出的 `apps/web/.next/static/css/b6004e1f02599826.css` 中实测包含
+`flex-wrap:wrap`（minifier 将 `.brand` 与 `.header` 合并为同一规则）、`.layout_nav__*{flex-wrap:wrap}`、
+完整的 `@media (max-width:1024px){...}` 块、`min-height:44px`、
+`.layout_navLink__*:focus-visible{outline:3px solid #0b62c4;outline-offset:2px}`，
+证明响应式规则真实进入生产 CSS 产物，而非仅存在于源码。
+
+## C6. 验证记录（真实命令 / 真实退出码）
+
+所有命令在仓库根 `/workspace/zeekr-brand-site` 执行，工作分支 `feature/requirement-11-20261130-0450`。
+
+| 顺序 | 命令 | 真实退出码 | 说明 |
+| --- | --- | --- | --- |
+| 1 | `npm run lint --prefix apps/web` | 0 | `eslint --max-warnings 0`，无警告 |
+| 2 | `npm run typecheck --prefix apps/web` | 0 | `tsc --noEmit`，新增 CSS Module import 通过 |
+| 3 | `npm run test --prefix apps/web` | 0 | **42 tests / 42 pass / 0 fail**（原 33 + 新增 9 组回归断言） |
+| 4 | `npm run build --prefix apps/web` | 0 | `next build`，路由表含 `○ /events/nanjing` |
+| 5 | `bash scripts/hard-gate.sh` | **0** | 7 步全 `[ok]`，末行 `[gate] ALL PASSED`；日志 `reports/hard-gate.log`（gitignored） |
+| 6 | `git diff main...HEAD -- docs/api/openapi.yaml apps/api/prisma/schema.prisma apps/api/src apps/web/src/lib/contract.ts apps/api/src/contract.ts scripts/hard-gate.sh .github/workflows/ci.yml` | 0 | 无输出，契约零 diff |
+| 7 | `git diff --check` | 0 | 无空白错误 |
+| 8 | `git ls-files` 禁用产物扫描 | 0（grep 无匹配） | 无 `node_modules` / `dist` / `.next` / `reports` / `.env*` 被跟踪 |
+
+命令原始输出留痕：运行工作区根目录 `_web_lint.log`、`_web_tc.log`、`_web_test_rework.log`、
+`_web_build.log`、`_hard_gate_rework.log`；硬门禁日志 `reports/hard-gate.log`（末行 `[gate] ALL PASSED`）。
+
+## C7. 已知限制（如实标注，不写成通过）
+
+1. **未做浏览器真实视口测量**：本环境无 Chromium / Playwright / Puppeteer / jsdom，
+   未实测 `document.documentElement.scrollWidth <= innerWidth`、键盘 Tab 全流程、读屏播报、
+   `prefers-reduced-motion` 系统偏好切换、Network / Storage 面板与多视口截图。
+   C5 的布局预算与源码 / 产物 CSS 断言是**确定性静态证据**，不等同浏览器实测；
+   AC-12 / AC-9~AC-11 的真实浏览器验收仍须由 QA / staging 人工完成。
+2. **M2 口径待签收确认**：见 C4，未将 footer 改为 sticky/fixed，不宣称 PRD AC-7 字面要求已满足。
+3. **未运行 CI / staging**：GitHub Actions 三 job 与 staging 访问由推送后平台 / 部署节点执行，
+   本节点仅记录本地真实命令结果，不声称远端检查已通过。
+4. **硬门禁不覆盖 web 单测**：`scripts/hard-gate.sh` 与 CI web job 不执行
+   `npm run test --prefix apps/web`，已单独真实执行并记录（C6 表第 3 行）。
+
+## C8. 改动清单（本次返工）
+
+| 文件 | 类型 | 用途 |
+| --- | --- | --- |
+| `apps/web/src/app/layout.module.css` | 新增 | 根布局 header / nav / footer 响应式 CSS Module（B1、footer 视口自适应） |
+| `apps/web/src/app/layout.tsx` | 修改 | 内联样式改为 CSS Module 类名；保留 7 个入口、`BASE_PATH`、`DISCLAIMER` |
+| `apps/web/src/app/events/nanjing/page.tsx` | 修改 | M1 读屏可读奖项列表；M3 spinning 态过渡挂载 |
+| `apps/web/src/app/events/nanjing/nanjing.module.css` | 修改 | 新增 `.srOnly` / `.wheelSpinning`，`.wheel` 基础态 `transition:none`，reduced-motion 同步 |
+| `apps/web/test/root-layout-responsive.test.mjs` | 新增 | 9 组回归断言（B1 布局预算 / M1 / M3 / §8） |
+| `docs/delivery/implementation.md` | 修改 | 追加本返工记录 |
+
+**零改动**：OpenAPI、Prisma schema、`apps/api/src/**`、前后端 `contract.ts`、
+`scripts/hard-gate.sh`、`.github/workflows/ci.yml`、环境变量 / 部署配置、`docs/delivery/design.md`
+路径常量、既有品牌素材、`package.json` / 锁文件。未向 CNB 推送或开 MR。
+
+## C9. 交付边界
+
+- 只从 `feature/requirement-11-20261130-0450` 向 GitHub `main` 开 PR（PR #33 已存在且 open / 未合并），
+  push 新提交即更新该 PR，**不合并 main**。
+- 不自行评审、不伪造评审 / 签收 / 门禁证据；签收由唯一人工签收人（宗雪源）完成。
+- 交付主干仅 GitHub `zxy7755-droid/zeekr-brand-site`；CNB 仅运行与部署镜像。
