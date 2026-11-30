@@ -37,6 +37,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             <a href="/#technology" style={{ color: '#0f172a', textDecoration: 'none' }}>技术与安全</a>
             <a href="/#news" style={{ color: '#0f172a', textDecoration: 'none' }}>品牌资讯</a>
             <a href={`${BASE_PATH}/register`} style={{ color: '#0f172a', textDecoration: 'none' }}>注册</a>
+            <a href={`${BASE_PATH}/events/nanjing`} style={{ color: '#0f172a', textDecoration: 'none' }}>南京活动</a>
           </nav>
         </header>
 
